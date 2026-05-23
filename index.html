@@ -1,0 +1,1913 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>Carryover — Context that survives the session</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 56'><rect width='56' height='56' rx='10' fill='%230A0A0A'/><path d='M10 10 H26 V16 H16 V40 H26 V46 H10 Z' fill='%23F9FAFB'/><path d='M46 10 H30 V16 H40 V40 H30 V46 H46 Z' fill='%23F9FAFB'/><rect x='22' y='25' width='12' height='6' fill='%23F4C525'/></svg>" />
+<link rel="alternate icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=" />
+<style>
+  /* Critical paint styles — load before Google Fonts to prevent white flash */
+  html, body { background: #0A0A0A; color: #F9FAFB; margin: 0; }
+  html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<noscript><style>.reveal { opacity: 1 !important; animation: none !important; }</style></noscript>
+<style>
+  :root {
+    --bg: #0A0A0A;
+    --surface-1: #141414;
+    --surface-2: #1A1A1A;
+    --border: #2A2A2A;
+    --text-primary: #F9FAFB;
+    --text-secondary: #9CA3AF;
+    --text-tertiary: #6B7280;
+    --accent: #F4C525;
+    --accent-hover: #E6B71B;
+    --accent-ink: #0A0A0A;
+    --code-bg: #111827;
+    --code-string: #A5F3FC;
+    --code-comment: #6B7280;
+    --maxw: 1100px;
+    --gutter: 24px;
+    --section-py: 120px;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    /* Custom easings — what gives motion its character */
+    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+    --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+    --ease-hover: cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text-primary); }
+  body {
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "cv11", "ss01";
+  }
+  a { color: inherit; text-decoration: none; transition: color 180ms var(--ease-hover); }
+  ::selection { background: var(--accent); color: var(--accent-ink); }
+
+  /* Focus */
+  a:focus-visible, button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* ---------- Layout ---------- */
+  .container {
+    max-width: var(--maxw);
+    margin: 0 auto;
+    padding: 0 var(--gutter);
+  }
+  section { padding: var(--section-py) 0; border-top: 1px solid var(--border); }
+  section:first-of-type { border-top: none; }
+
+  .eyebrow {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    line-height: 1.4;
+  }
+  .eyebrow.accent { color: var(--accent); }
+
+  h1, h2, h3 { margin: 0; color: var(--text-primary); text-wrap: balance; }
+  h1 {
+    font-size: clamp(40px, 6vw, 64px);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+  }
+  h2 {
+    font-size: 40px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+  h3 {
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: -0.01em;
+  }
+  p.lede {
+    font-size: 19px;
+    line-height: 1.6;
+    letter-spacing: -0.005em;
+    color: var(--text-secondary);
+    margin: 0;
+    text-wrap: pretty;
+  }
+  p { margin: 0; color: var(--text-secondary); text-wrap: pretty; }
+  code, .mono { font-family: var(--mono); }
+  .inline-code {
+    font-family: var(--mono);
+    font-size: 0.92em;
+    color: var(--text-primary);
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    padding: 1px 6px;
+    border-radius: 4px;
+  }
+
+  /* ---------- Buttons ---------- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-family: var(--sans);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1;
+    padding: 12px 20px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: background-color 180ms var(--ease-hover), border-color 180ms var(--ease-hover), color 180ms var(--ease-hover), transform 200ms var(--ease-hover);
+    min-height: 44px;
+    white-space: nowrap;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn-primary { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .btn-primary::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,0.55) 50%, transparent 70%);
+    transform: translateX(-120%);
+    transition: transform 700ms var(--ease-out-expo);
+    pointer-events: none;
+  }
+  .btn-primary:hover::after { transform: translateX(120%); }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-secondary {
+    background: transparent;
+    color: var(--text-primary);
+    border-color: var(--border);
+  }
+  .btn-secondary:hover { border-color: var(--accent); }
+
+  .text-link {
+    color: var(--accent);
+    font-weight: 500;
+  }
+  .text-link:hover { text-decoration: underline; }
+
+  /* ---------- Navbar ---------- */
+  .nav {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(10,10,10,0.85);
+    backdrop-filter: saturate(140%) blur(8px);
+    -webkit-backdrop-filter: saturate(140%) blur(8px);
+    height: 64px;
+    border-bottom: 1px solid transparent;
+    transition: border-color 180ms var(--ease-hover);
+  }
+  .nav.scrolled { border-bottom-color: var(--border); }
+  .nav-inner {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-primary);
+    line-height: 1;
+  }
+  .wordmark .bracket-mark {
+    display: block;
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+  }
+  .wordmark-text {
+    font-family: var(--sans);
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+  }
+  .wordmark-slash { color: var(--accent); }
+  .wordmark.footer-mark { gap: 10px; }
+  .wordmark.footer-mark .bracket-mark { width: 28px; height: 28px; }
+  .wordmark.footer-mark .wordmark-text { font-size: 18px; }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+  }
+  .nav-links a:not(.btn) {
+    font-size: 14px;
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+  .nav-links a:not(.btn):not(.star-btn) { color: var(--text-primary); }
+  .nav-links .btn { padding: 8px 14px; min-height: 36px; font-size: 13px; }
+
+  /* ---------- Star on GitHub nav button ---------- */
+  .star-btn {
+    display: inline-flex;
+    align-items: stretch;
+    height: 36px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: rgba(255,255,255,0.02);
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+    overflow: hidden;
+    transition: border-color 200ms var(--ease-hover), background-color 200ms var(--ease-hover), transform 200ms var(--ease-hover);
+    position: relative;
+  }
+  .star-btn:hover {
+    border-color: rgba(244,197,37,0.45);
+    background: rgba(244,197,37,0.04);
+    transform: translateY(-1px);
+  }
+  .star-btn .seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+  }
+  .star-btn .seg.count-seg {
+    border-left: 1px solid var(--border);
+    background: rgba(255,255,255,0.02);
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+    transition: border-color 200ms var(--ease-hover), background-color 200ms var(--ease-hover);
+  }
+  .star-btn:hover .seg.count-seg {
+    border-left-color: rgba(244,197,37,0.25);
+    background: rgba(244,197,37,0.06);
+  }
+  .star-btn .gh {
+    width: 14px;
+    height: 14px;
+    color: var(--text-primary);
+  }
+  .star-btn .star-icon {
+    width: 13px;
+    height: 13px;
+    color: var(--text-tertiary);
+    transition: color 200ms var(--ease-hover), transform 350ms var(--ease-out-expo), filter 200ms var(--ease-hover);
+  }
+  .star-btn:hover .star-icon {
+    color: var(--accent);
+    transform: rotate(-12deg) scale(1.12);
+    filter: drop-shadow(0 0 6px rgba(244,197,37,0.55));
+  }
+  /* Subtle ambient sparkle on the star */
+  .star-btn .star-icon {
+    animation: starTwinkle 4s ease-in-out infinite;
+  }
+  @keyframes starTwinkle {
+    0%, 90%, 100% { opacity: 1; }
+    93% { opacity: 0.55; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .star-btn .star-icon { animation: none; }
+  }
+
+  @media (max-width: 640px) {
+    .nav-links a:not(.btn):not(.star-btn) { display: none; }
+    .star-btn .seg.count-seg { display: none; }
+  }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    position: relative;
+    padding-top: 120px;
+    padding-bottom: 120px;
+    border-top: none;
+    overflow: hidden;
+  }
+  .hero-grid-bg {
+    position: absolute;
+    inset: 0;
+    background-image:
+      radial-gradient(circle at center, rgba(255,255,255,0.05) 1px, transparent 1.2px);
+    background-size: 28px 28px;
+    -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 40%, #000 40%, transparent 100%);
+    mask-image: radial-gradient(ellipse 80% 70% at 50% 40%, #000 40%, transparent 100%);
+    pointer-events: none;
+  }
+  .hero-glow {
+    position: absolute;
+    left: 50%;
+    top: 38%;
+    transform: translate(-50%, -50%);
+    width: 800px;
+    height: 600px;
+    background: radial-gradient(ellipse at center, rgba(244,197,37,0.13), transparent 60%);
+    pointer-events: none;
+    filter: blur(8px);
+  }
+  .hero-inner {
+    position: relative;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+  }
+  .hero h1 { max-width: 14ch; }
+  .hero .lede { max-width: 640px; }
+  .hero-ctas {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .hero-install {
+    width: 100%;
+    max-width: 540px;
+  }
+
+  /* ---------- Hero diagram ---------- */
+  .hero-diagram {
+    position: relative;
+    margin-top: 24px;
+    width: 100%;
+    max-width: 1040px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 0;
+    align-items: stretch;
+  }
+  @media (max-width: 720px) {
+    .hero-diagram { grid-template-columns: 1fr; gap: 16px; max-width: 480px; }
+    .hero-diagram .edge { display: none; }
+  }
+  .term {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.6;
+    box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 20px 40px -20px rgba(0,0,0,0.6);
+  }
+  .term-chrome {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255,255,255,0.02);
+  }
+  .term-chrome .dot { width: 10px; height: 10px; border-radius: 50%; background: #3a3a3a; }
+  .term-chrome .title {
+    margin-left: 8px;
+    font-size: 12px;
+    color: var(--text-tertiary);
+    font-family: var(--mono);
+  }
+  .term-body { padding: 14px 18px; }
+  .term-body .line { color: var(--text-secondary); }
+  .term-body .prompt { color: var(--text-tertiary); }
+  .term-body .cmd { color: var(--text-primary); }
+  .term-body .str { color: var(--code-string); }
+  .term-body .cmt { color: var(--code-comment); }
+  .term-body .ok { color: var(--accent); }
+  .term-body .acc { color: var(--accent); }
+
+  /* ---------- Claude Code style panel ---------- */.cc {
+    --cc-orange: #D97757;
+    --cc-dim: #5C5B58;
+    background: #1A1814;
+    border: 1px solid #2A2722;
+    border-radius: 10px;
+    overflow: hidden;
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: #E8E6E1;
+    display: flex;
+    flex-direction: column;
+    min-height: 260px;
+    box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 20px 40px -20px rgba(0,0,0,0.6);
+  }
+  .cc-chrome {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #2A2722;
+    background: #15130F;
+    flex-shrink: 0;
+  }
+  .cc-chrome .dot { width: 10px; height: 10px; border-radius: 50%; background: #3a352f; }
+  .cc-chrome .title {
+    margin-left: 8px;
+    font-size: 11.5px;
+    color: #807A70;
+    font-family: var(--mono);
+    letter-spacing: 0.01em;
+  }
+  .cc-body {
+    padding: 12px 14px 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .cc-spark {
+    color: var(--cc-orange);
+  }
+  .cc-line { white-space: pre; }
+  .cc-line .cmd { color: #F2EFE8; }
+  .cc-line .dim { color: #6E6A63; }
+  .cc-line .warn { color: #C99956; }
+  .cc-line .ok { color: #7CB95C; }
+  .cc-line .key { color: var(--cc-orange); }
+  .cc-spacer { height: 8px; }
+  .cc-input {
+    margin: 8px 14px 12px;
+    padding: 9px 12px;
+    border: 1px solid #3A332A;
+    border-radius: 6px;
+    background: #1F1C17;
+    color: #E8E6E1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .cc-input .prompt { color: var(--cc-orange); }
+  .cc-input .placeholder { color: #6E6A63; }
+  .cc-statusbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 14px;
+    border-top: 1px solid #2A2722;
+    background: #15130F;
+    font-size: 11px;
+    color: #807A70;
+    gap: 12px;
+  }
+  .cc-statusbar .left,
+  .cc-statusbar .right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .cc-statusbar .pill {
+    color: #C99956;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .cc-statusbar .pill::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #C99956;
+    animation: ccPulseWarn 1.6s ease-in-out infinite;
+  }
+  @keyframes ccPulseWarn {
+    0%, 100% { opacity: 0.5; }
+    50% { opacity: 1; }
+  }
+
+  /* Spinner asterisk on thinking line */
+  .cc-line .spin {
+    display: inline-block;
+    color: var(--cc-orange);
+    animation: ccSpin 1.2s steps(8, end) infinite;
+  }
+  @keyframes ccSpin {
+    0%   { content: "✻"; }
+    100% { content: "✻"; }
+  }
+
+  /* ---------- Cursor style panel ---------- */
+  .ide {
+    background: #181818;
+    border: 1px solid #2A2A2A;
+    border-radius: 10px;
+    overflow: hidden;
+    text-align: left;
+    font-family: var(--sans);
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #E5E5E5;
+    display: flex;
+    flex-direction: column;
+    min-height: 260px;
+    box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 20px 40px -20px rgba(0,0,0,0.6);
+  }
+  .ide-chrome {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #2A2A2A;
+    background: #141414;
+    flex-shrink: 0;
+  }
+  .ide-chrome .dot { width: 10px; height: 10px; border-radius: 50%; background: #3a3a3a; }
+  .ide-chrome .title {
+    margin-left: 8px;
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+    font-family: var(--mono);
+  }
+  .ide-tabs {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid #2A2A2A;
+    background: #141414;
+    padding: 0 8px;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .ide-tabs .tab {
+    font-size: 11.5px;
+    color: #8E8E8E;
+    padding: 8px 12px;
+    border-right: 1px solid transparent;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: default;
+  }
+  .ide-tabs .tab.active {
+    background: #181818;
+    color: #E5E5E5;
+    border-right-color: #2A2A2A;
+    border-left: 1px solid #2A2A2A;
+  }
+  .ide-tabs .tab .glyph {
+    width: 10px; height: 10px;
+    display: inline-block;
+    background: currentColor;
+    -webkit-mask: var(--g, none) center / contain no-repeat;
+            mask: var(--g, none) center / contain no-repeat;
+    opacity: 0.7;
+  }
+  .ide-tabs .grow { flex: 1; }
+  .ide-tabs .agent-pill {
+    margin-left: auto;
+    font-size: 10.5px;
+    color: #C7C7C7;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid #2A2A2A;
+    padding: 3px 8px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-right: 6px;
+  }
+  .ide-tabs .agent-pill::before {
+    content: "";
+    width: 5px; height: 5px; border-radius: 50%;
+    background: #57C97A;
+    box-shadow: 0 0 6px rgba(87,201,122,0.6);
+  }
+  .ide-chat {
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+  }
+  .ide-msg {
+    display: flex;
+    gap: 9px;
+    align-items: flex-start;
+  }
+  .ide-msg .avatar {
+    width: 20px; height: 20px;
+    border-radius: 5px;
+    background: linear-gradient(135deg, #2A2A2A, #181818);
+    border: 1px solid #2A2A2A;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #C7C7C7;
+    font-size: 10px;
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .ide-msg .body { flex: 1; min-width: 0; }
+  .ide-msg .name {
+    font-size: 11px;
+    color: #8E8E8E;
+    margin-bottom: 3px;
+    font-weight: 500;
+  }
+  .ide-msg .text { color: #D5D5D5; font-size: 12.5px; }
+  .ide-msg .text .mention {
+    color: #E8E6E1;
+    background: rgba(244,197,37,0.08);
+    border: 1px solid rgba(244,197,37,0.25);
+    padding: 0 5px;
+    border-radius: 3px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+  }
+  .ide-handoff {
+    background: #111;
+    border: 1px solid #2A2A2A;
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.7;
+    margin-top: 6px;
+    color: #C7C7C7;
+  }
+  .ide-handoff .field { color: #8E8E8E; }
+  .ide-handoff .val { color: #E5E5E5; }
+  .ide-handoff .check { color: var(--accent); margin-right: 6px; }
+  .ide-input {
+    margin: 0 14px 12px;
+    padding: 10px 12px;
+    border: 1px solid #2A2A2A;
+    border-radius: 8px;
+    background: #1F1F1F;
+    color: #6E6E6E;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ide-input .model {
+    font-size: 10.5px;
+    color: #8E8E8E;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid #2A2A2A;
+    padding: 2px 7px;
+    border-radius: 4px;
+  }
+
+  /* ---------- Daemon connector + card ---------- */
+  .edge {
+    position: relative;
+    min-width: 240px;
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+  }
+  .edge .connector {
+    flex: 1;
+    position: relative;
+    min-width: 24px;
+    display: flex;
+    align-items: center;
+  }
+  .edge .connector svg {
+    width: 100%;
+    height: 1px;
+    overflow: visible;
+    display: block;
+  }
+  .edge .dash {
+    stroke: rgba(244,197,37,0.35);
+    stroke-width: 1.5;
+    stroke-dasharray: 4 5;
+    fill: none;
+    animation: dash 3s linear infinite;
+  }
+  .edge .arrow-head {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    color: rgba(244,197,37,0.55);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1;
+  }
+  .edge .connector.left .arrow-head  { right: -2px; }
+  .edge .connector.right .arrow-head { left: -2px; }
+
+  .edge .packet {
+    position: absolute;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px rgba(244,197,37,0.8), 0 0 22px rgba(244,197,37,0.35);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .edge .connector.left  .packet { animation: packetInward 2.2s var(--ease-in-out) infinite; }
+  .edge .connector.right .packet { animation: packetInward 2.2s var(--ease-in-out) infinite; animation-delay: 0.9s; }
+
+  @keyframes packetInward {
+    0%   { left: 0%;    opacity: 0; transform: scale(0.6); }
+    15%  { opacity: 1; transform: scale(1); }
+    85%  { opacity: 1; transform: scale(1); }
+    100% { left: 100%;  opacity: 0; transform: scale(0.6); }
+  }
+
+  /* The daemon card */
+  .daemon-card {
+    flex-shrink: 0;
+    width: 188px;
+    background: linear-gradient(180deg, #14130E 0%, #100F0B 100%);
+    border: 1px solid #2A2722;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    box-shadow:
+      0 0 0 1px rgba(244,197,37,0.06),
+      0 0 28px rgba(244,197,37,0.07),
+      0 20px 40px -20px rgba(0,0,0,0.6);
+    position: relative;
+  }
+  .daemon-card::before {
+    /* ambient yellow glow behind */
+    content: "";
+    position: absolute;
+    inset: -8px;
+    border-radius: 16px;
+    background: radial-gradient(ellipse at center, rgba(244,197,37,0.14), transparent 65%);
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  .daemon-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px 8px;
+    border-bottom: 1px solid #2A2722;
+  }
+  .daemon-head .live {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #57C97A;
+    box-shadow: 0 0 0 0 rgba(87,201,122,0.6);
+    animation: heartbeat 1.6s ease-out infinite;
+    flex-shrink: 0;
+  }
+  @keyframes heartbeat {
+    0%   { box-shadow: 0 0 0 0   rgba(87,201,122,0.55); }
+    70%  { box-shadow: 0 0 0 9px rgba(87,201,122,0); }
+    100% { box-shadow: 0 0 0 0   rgba(87,201,122,0); }
+  }
+  .daemon-head .label {
+    color: #E8E6E1;
+    font-weight: 600;
+    font-size: 12px;
+    flex: 1;
+  }
+  .daemon-head .port {
+    font-size: 10.5px;
+    color: #6E6A63;
+  }
+
+  .daemon-body {
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .daemon-status {
+    font-size: 10.5px;
+    color: #6E6A63;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 2px;
+  }
+  .daemon-status .tick {
+    color: var(--accent);
+    font-size: 12px;
+    line-height: 1;
+  }
+  .daemon-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .daemon-field .k {
+    font-size: 10px;
+    color: #6E6A63;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .daemon-field .v {
+    font-size: 11.5px;
+    color: #E8E6E1;
+    font-family: var(--mono);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Sequential reveal of the contract fields */
+  html.reveal-on .daemon-field {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+  html.reveal-on .hero-diagram.in .daemon-field {
+    animation: fieldIn 500ms var(--ease-out-expo) forwards;
+    animation-delay: calc(700ms + var(--i, 0) * 220ms);
+  }
+  @keyframes fieldIn {
+    to { opacity: 1; transform: translateX(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html.reveal-on .daemon-field { opacity: 1; transform: none; }
+    html.reveal-on .hero-diagram.in .daemon-field { animation: none; }
+  }
+
+  .daemon-foot {
+    padding: 8px 12px;
+    border-top: 1px solid #2A2722;
+    font-size: 10.5px;
+    color: #6E6A63;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .daemon-foot .write {
+    color: #C7C7C7;
+  }
+  .daemon-foot .write::before {
+    content: "→ ";
+    color: var(--accent);
+  }
+  .daemon-foot .ago {
+    font-size: 10px;
+    color: #5C5B58;
+  }
+
+  /* Mobile: stack — show daemon as a horizontal strip */
+  @media (max-width: 720px) {
+    .edge { min-width: 0; flex-direction: column; align-items: center; gap: 6px; }
+    .edge .connector { display: none; }
+    .daemon-card { width: 100%; max-width: 360px; }
+  }
+
+  @keyframes dash {
+    to { stroke-dashoffset: -18; }
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 0.4; }
+    50% { opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .edge .dash, .edge .node::before, .edge .packet { animation: none; }
+    .edge .packet { opacity: 0; }
+    .daemon-head .live { animation: none; }
+  }
+
+  /* ---------- Terminal line type-in (sequential fade) ---------- */
+  html.reveal-on .term .term-body .line {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  html.reveal-on .term.in .term-body .line {
+    animation: lineIn 420ms var(--ease-out-expo) forwards;
+    animation-delay: calc(160ms + var(--i, 0) * 140ms);
+  }
+  @keyframes lineIn {
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html.reveal-on .term .term-body .line { opacity: 1; transform: none; }
+    html.reveal-on .term.in .term-body .line { animation: none; }
+  }
+
+  /* Caret on the last line of terminals in view */
+  .term.in .term-body .line:last-child::after {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 1.05em;
+    background: var(--text-primary);
+    vertical-align: text-bottom;
+    margin-left: 4px;
+    animation: caret 1s steps(1, end) infinite;
+  }
+  @keyframes caret {
+    50% { opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .term.in .term-body .line:last-child::after { animation: none; opacity: 0.6; }
+  }
+
+  /* ---------- Code block ---------- */
+  .code-block {
+    position: relative;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 56px 18px 20px;
+    font-family: var(--mono);
+    font-size: 14px;
+    line-height: 1.6;
+    text-align: left;
+    color: var(--text-primary);
+    overflow-x: auto;
+  }
+  .code-block .prompt { color: var(--text-tertiary); user-select: none; margin-right: 8px; }
+  .code-block .cmt { color: var(--code-comment); }
+  .copy-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-tertiary);
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: background-color 180ms var(--ease-hover), color 180ms var(--ease-hover), border-color 180ms var(--ease-hover);
+  }
+  .copy-btn:hover {
+    color: var(--text-primary);
+    background: rgba(255,255,255,0.04);
+    border-color: var(--border);
+  }
+  .copy-btn.copied { color: var(--accent); }
+  .copy-btn svg { width: 14px; height: 14px; }
+
+  /* ---------- Logo cloud ---------- */
+  .logo-cloud {
+    padding: 64px 0;
+  }
+  .logo-cloud-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    align-items: flex-start;
+  }
+  .logo-row {
+    display: flex;
+    align-items: center;
+    gap: 48px;
+    flex-wrap: wrap;
+  }
+  .logo-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--text-secondary);
+    font-family: var(--sans);
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    transition: color 180ms var(--ease-hover), opacity 180ms var(--ease-hover), filter 180ms var(--ease-hover);
+    opacity: 0.7;
+    filter: grayscale(1);
+  }
+  .logo-mark:hover {
+    color: var(--brand, var(--text-primary));
+    opacity: 1;
+    filter: grayscale(0);
+  }
+  .logo-mark:hover .glyph { color: var(--brand, var(--text-primary)); }
+  .logo-mark[data-brand="claude"] { --brand: #D97757; }
+  .logo-mark[data-brand="cursor"] { --brand: #FFFFFF; }
+  .logo-mark[data-brand="codex"]  { --brand: #10A37F; }
+  .logo-mark .glyph {
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+  .logo-mark .glyph img,
+  .logo-mark .glyph svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* ---------- Feature grid ---------- */
+  .features-head {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 64px;
+    max-width: 640px;
+  }
+  .features-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 32px;
+  }
+  @media (max-width: 768px) {
+    .features-grid { grid-template-columns: 1fr; }
+  }
+  .feature-card {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    transition: transform 350ms var(--ease-out-expo), border-color 350ms var(--ease-out-expo), background-color 350ms var(--ease-out-expo);
+  }
+  .feature-card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(244,197,37,0.35);
+    background: #161513;
+  }
+  .feature-card:hover .feature-icon {
+    background: rgba(244,197,37,0.18);
+    border-color: rgba(244,197,37,0.45);
+  }
+  .feature-icon {
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    background: rgba(244,197,37,0.1);
+    color: var(--accent);
+    border: 1px solid rgba(244,197,37,0.25);
+    transition: background-color 350ms var(--ease-out-expo), border-color 350ms var(--ease-out-expo);
+  }
+  .feature-icon svg { width: 22px; height: 22px; }
+  .feature-card p {
+    font-size: 15px;
+    line-height: 1.65;
+  }
+
+  /* ---------- How it works ---------- */
+  .hiw-head {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 64px;
+    max-width: 640px;
+  }
+  .hiw-list {
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+  }
+  .hiw-step {
+    display: grid;
+    grid-template-columns: 120px 1fr 1.1fr;
+    gap: 32px;
+    align-items: start;
+    padding: 32px 0;
+    border-top: 1px solid var(--border);
+  }
+  .hiw-step:first-child { border-top: none; padding-top: 0; }
+  @media (max-width: 820px) {
+    .hiw-step { grid-template-columns: 1fr; gap: 20px; }
+  }
+  .hiw-num {
+    font-family: var(--mono);
+    font-size: 48px;
+    line-height: 1;
+    color: var(--text-tertiary);
+    font-weight: 500;
+    letter-spacing: -0.02em;
+  }
+  .hiw-text { display: flex; flex-direction: column; gap: 10px; max-width: 340px; }
+  .hiw-text p { font-size: 15px; line-height: 1.65; }
+  .hiw-side .term { font-size: 12.5px; }
+
+  /* ---------- Install section ---------- */
+  .install-head {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 48px;
+    max-width: 640px;
+  }
+  .install-wrap { max-width: 720px; }
+  .tabs {
+    display: inline-flex;
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 4px;
+    margin-bottom: 16px;
+    gap: 2px;
+  }
+  .tab {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--text-tertiary);
+    padding: 6px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    transition: background-color 180ms var(--ease-hover), color 180ms var(--ease-hover);
+    min-height: 32px;
+  }
+  .tab.active { background: var(--surface-2); color: var(--text-primary); }
+  .tab:hover:not(.active) { color: var(--text-secondary); }
+  .install-snippet { display: none; }
+  .install-snippet.active { display: block; }
+  .install-foot {
+    margin-top: 16px;
+    font-size: 14px;
+    color: var(--text-secondary);
+  }
+
+  /* ---------- CTA section ---------- */
+  .cta {
+    padding: 96px 0;
+    text-align: center;
+  }
+  .cta-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+  }
+  .cta h2 { font-size: 32px; max-width: 18ch; }
+  .cta p.lede { max-width: 520px; }
+  .cta-ctas { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+
+  /* ---------- Footer ---------- */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 64px 0 48px;
+  }
+  .footer-grid {
+    display: grid;
+    grid-template-columns: 1.4fr repeat(3, 1fr);
+    gap: 48px;
+    margin-bottom: 64px;
+  }
+  @media (max-width: 768px) {
+    .footer-grid { grid-template-columns: 1fr 1fr; gap: 40px; }
+  }
+  .footer-brand { display: flex; flex-direction: column; gap: 12px; }
+  .footer-brand p { font-size: 14px; line-height: 1.6; max-width: 28ch; }
+  .footer-col-title {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+  }
+  .footer-col ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+  .footer-col a {
+    font-size: 14px;
+    color: var(--text-secondary);
+    transition: color 180ms var(--ease-hover);
+  }
+  .footer-col a:hover { color: var(--text-primary); }
+  .footer-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid var(--border);
+    padding-top: 24px;
+    font-size: 13px;
+    color: var(--text-tertiary);
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .footer-meta .mono { font-family: var(--mono); }
+
+  /* ---------- Reveal animation (opt-in via <html class="reveal-on"> from JS only when safe) ---------- */
+  .reveal { opacity: 1; }
+  html.reveal-on .reveal { opacity: 0; }
+  html.reveal-on .reveal.in { animation: revealIn 650ms var(--ease-out-expo) forwards; }
+  @keyframes revealIn {
+    from { opacity: 0; transform: translateY(14px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  /* Staggered children inside a row */
+  html.reveal-on .features-grid .feature-card.in { animation-delay: calc((var(--i, 0)) * 90ms); }
+  html.reveal-on .logo-row .logo-mark { transition-delay: calc((var(--i, 0)) * 40ms); }
+
+  @media (prefers-reduced-motion: reduce) {
+    html.reveal-on .reveal { opacity: 1; }
+    html.reveal-on .reveal.in { animation: none; }
+  }
+
+  /* ---------- Hero text split (word-by-word rise) ---------- */
+  .reveal-text { display: inline-block; }
+  .reveal-text .word {
+    display: inline-block;
+    overflow: hidden;
+    vertical-align: top;
+    padding-bottom: 0.14em;
+    margin-bottom: -0.14em;
+  }
+  .reveal-text .word-inner { display: inline-block; will-change: transform; }
+  html.reveal-on .reveal-text .word-inner {
+    transform: translateY(110%);
+    opacity: 0;
+  }
+  html.reveal-on .reveal-text.in .word-inner {
+    animation: wordRise 900ms var(--ease-out-expo) forwards;
+    animation-delay: calc(var(--i, 0) * 70ms);
+  }
+  @keyframes wordRise {
+    from { transform: translateY(110%); opacity: 0; }
+    to   { transform: translateY(0);    opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html.reveal-on .reveal-text .word-inner { transform: none; opacity: 1; }
+    html.reveal-on .reveal-text.in .word-inner { animation: none; }
+  }
+
+  /* ---------- Scroll progress bar ---------- */
+  .scroll-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--accent);
+    transform-origin: 0 50%;
+    transform: scaleX(0);
+    z-index: 60;
+    pointer-events: none;
+    will-change: transform;
+  }
+
+  /* mobile padding tightening */
+  @media (max-width: 768px) {
+    section { padding: 64px 0; }
+    .hero { padding-top: 64px; padding-bottom: 64px; }
+    .cta { padding: 64px 0; }
+    h2 { font-size: 32px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+
+<!-- ============ NAV ============ -->
+<header class="nav" id="nav">
+  <div class="container nav-inner">
+    <a href="#" class="wordmark" aria-label="carryover">
+      <svg class="bracket-mark" viewBox="0 0 56 56" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M4 4 H24 V12 H12 V44 H24 V52 H4 Z" fill="currentColor"></path>
+        <path d="M52 4 H32 V12 H44 V44 H32 V52 H52 Z" fill="currentColor"></path>
+        <rect x="18" y="25" width="20" height="6" fill="#F4C525"></rect>
+      </svg>
+      <span class="wordmark-text">CARRY<span class="wordmark-slash">/</span>OVER</span>
+    </a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="https://github.com/carryover-dev/carryover#readme" target="_blank" rel="noopener">Docs</a>
+      <a href="https://github.com/carryover-dev/carryover" target="_blank" rel="noopener" class="star-btn" aria-label="Star carryover on GitHub">
+        <span class="seg">
+          <svg class="gh" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.79 23.4c.6.11.82-.26.82-.58v-2.17c-3.34.73-4.04-1.4-4.04-1.4-.55-1.4-1.34-1.77-1.34-1.77-1.09-.74.08-.72.08-.72 1.2.08 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.3 3.5 1 .1-.78.42-1.3.76-1.6-2.66-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.12-3.16 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.3-1.55 3.3-1.23 3.3-1.23.66 1.64.25 2.86.12 3.16.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.62-5.49 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.82.58A12 12 0 0 0 12 .3"/></svg>
+          <span>Star</span>
+        </span>
+        <span class="seg count-seg">
+          <svg class="star-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.95 6.0 6.6.95-4.78 4.66 1.13 6.58L12 17.6l-5.9 3.1 1.13-6.58L2.45 9.45l6.6-.95L12 2.5z"/></svg>
+          <span id="ghStarCount" data-fallback="—">—</span>
+        </span>
+      </a>
+      <a href="#install" class="btn btn-primary">Install</a>
+    </nav>
+  </div>
+</header>
+
+<!-- ============ HERO ============ -->
+<section class="hero" data-screen-label="01 Hero">
+  <div class="hero-grid-bg" aria-hidden="true"></div>
+  <div class="hero-glow" aria-hidden="true"></div>
+  <div class="container hero-inner">
+    <span class="eyebrow accent reveal">ALPHA · v0.1.4</span>
+    <h1 class="reveal reveal-text"><span class="word" style="--i:0"><span class="word-inner">Context</span></span> <span class="word" style="--i:1"><span class="word-inner">that</span></span> <span class="word" style="--i:2"><span class="word-inner">survives</span></span> <span class="word" style="--i:3"><span class="word-inner">the</span></span> <span class="word" style="--i:4"><span class="word-inner">session.</span></span></h1>
+    <p class="lede reveal">
+      Carryover runs as a local daemon, capturing AI agent context from on-disk
+      transcripts so your agents pick up where you left off — across
+      <span class="inline-code">Claude Code</span>,
+      <span class="inline-code">Cursor</span>, and
+      <span class="inline-code">Codex</span>.
+    </p>
+    <div class="hero-ctas reveal">
+      <a href="#install" class="btn btn-primary">Install Carryover</a>
+      <a href="https://github.com/carryover-dev/carryover#readme" target="_blank" rel="noopener" class="btn btn-secondary">Read the docs</a>
+    </div>
+
+    <div class="hero-install reveal">
+      <div class="code-block">
+        <span class="prompt">$</span><span>brew install carryover-dev/tap/carryover</span>
+        <button class="copy-btn" data-copy="brew install carryover-dev/tap/carryover" aria-label="Copy install command">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Hero diagram -->
+    <div class="hero-diagram reveal" aria-hidden="true">
+
+      <!-- Claude Code session -->
+      <div class="cc reveal">
+        <div class="cc-chrome">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          <span class="title">~/auth — claude</span>
+        </div>
+        <div class="cc-body">
+          <div class="cc-line"><span class="cc-spark">›</span> <span class="cmd">refactor auth middleware</span></div>
+          <div class="cc-line"><span class="dim">  reading <span class="key">session.ts</span>, <span class="key">middleware.ts</span>…</span></div>
+          <div class="cc-line"><span class="ok">●</span> <span class="dim">migrated 3 of 5 routes</span></div>
+          <div class="cc-spacer"></div>
+          <div class="cc-line"><span class="warn">⚠</span> <span class="warn">context 92% — auto-compact imminent</span></div>
+        </div>
+        <div class="cc-input">
+          <span class="prompt">›</span>
+          <span class="placeholder">/exit</span>
+        </div>
+        <div class="cc-statusbar">
+          <div class="left">
+            <span>claude-sonnet-4.6</span>
+          </div>
+          <div class="right">
+            <span class="pill">auto-compact 92%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- daemon edge -->
+      <div class="edge">
+        <span class="connector left" aria-hidden="true">
+          <svg preserveAspectRatio="none" viewBox="0 0 100 1">
+            <path class="dash" d="M0 0.5 L100 0.5"></path>
+          </svg>
+          <span class="packet"></span>
+          <span class="arrow-head">▸</span>
+        </span>
+
+        <aside class="daemon-card" aria-label="carryoverd daemon">
+          <div class="daemon-head">
+            <span class="live" aria-hidden="true"></span>
+            <span class="label">carryoverd</span>
+            <span class="port">:47823</span>
+          </div>
+          <div class="daemon-body">
+            <div class="daemon-status"><span class="tick">●</span> Handoff written</div>
+            <div class="daemon-field" style="--i:0">
+              <span class="k">task</span>
+              <span class="v">refactor auth middleware</span>
+            </div>
+            <div class="daemon-field" style="--i:1">
+              <span class="k">next</span>
+              <span class="v">wire session.ts test</span>
+            </div>
+            <div class="daemon-field" style="--i:2">
+              <span class="k">progress</span>
+              <span class="v">3 / 5 routes</span>
+            </div>
+          </div>
+          <div class="daemon-foot">
+            <span class="write">AGENTS.md</span>
+            <span class="ago">2s ago</span>
+          </div>
+        </aside>
+
+        <span class="connector right" aria-hidden="true">
+          <svg preserveAspectRatio="none" viewBox="0 0 100 1">
+            <path class="dash" d="M0 0.5 L100 0.5"></path>
+          </svg>
+          <span class="packet"></span>
+          <span class="arrow-head">▸</span>
+        </span>
+      </div>
+
+      <!-- Cursor session -->
+      <div class="ide reveal">
+        <div class="ide-chrome">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          <span class="title">~/auth — cursor</span>
+        </div>
+        <div class="ide-tabs">
+          <span class="tab active">Chat</span>
+          <span class="tab">Composer</span>
+          <span class="grow"></span>
+          <span class="agent-pill">Agent</span>
+        </div>
+        <div class="ide-chat">
+          <div class="ide-msg">
+            <span class="avatar">C</span>
+            <div class="body">
+              <div class="name">Cursor · agent</div>
+              <div class="text">Resuming from <span class="mention">AGENTS.md</span> handoff — picking up where Claude Code left off.</div>
+              <div class="ide-handoff">
+                <div><span class="field">task</span>     <span class="check">✓</span><span class="val">refactor auth middleware</span></div>
+                <div><span class="field">next</span>     <span class="check">→</span><span class="val">wire session.ts test</span></div>
+                <div><span class="field">progress</span> <span class="val">3 / 5 routes</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="ide-input">
+          <span>Ask a follow-up…</span>
+          <span class="model">claude-4.6</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ LOGO CLOUD ============ -->
+<section class="logo-cloud" data-screen-label="02 Logo cloud">
+  <div class="container logo-cloud-inner">
+    <span class="eyebrow reveal">Works with your tools</span>
+    <div class="logo-row reveal">
+      <span class="logo-mark" data-brand="claude">
+        <span class="glyph" aria-hidden="true">
+          <img src="assets/logos/claude.svg" alt="" />
+        </span>
+        Claude Code
+      </span>
+      <span class="logo-mark" data-brand="cursor">
+        <span class="glyph" aria-hidden="true">
+          <img src="assets/logos/cursor.png" alt="" />
+        </span>
+        Cursor
+      </span>
+      <span class="logo-mark" data-brand="codex">
+        <span class="glyph" aria-hidden="true">
+          <img src="assets/logos/codex.svg" alt="" />
+        </span>
+        Codex CLI
+      </span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FEATURES ============ -->
+<section id="features" data-screen-label="03 Features">
+  <div class="container">
+    <div class="features-head reveal">
+      <span class="eyebrow accent">Core wins</span>
+      <h2>Built so the agent never does the bookkeeping.</h2>
+      <p class="lede">Three guarantees. Each one solves a failure mode that costs you a session.</p>
+    </div>
+
+    <div class="features-grid">
+      <article class="feature-card reveal" style="--i:0">
+        <span class="feature-icon" aria-hidden="true">
+          <!-- Sidecar capture: transcript stream above, dotted out-of-band read, handoff file below -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 6 L20 6"></path>
+            <path d="M18 4 L20 6 L18 8"></path>
+            <path d="M11 8 L11 13.5" stroke-dasharray="1.2 2"></path>
+            <path d="M9.5 12.5 L11 14 L12.5 12.5"></path>
+            <rect x="6" y="14.5" width="10" height="6.5" rx="1"></rect>
+            <line x1="8" y1="17" x2="14" y2="17" stroke-width="1.2"></line>
+            <line x1="8" y1="19" x2="12" y2="19" stroke-width="1.2"></line>
+          </svg>
+        </span>
+        <h3>Capture without burning context</h3>
+        <p>Hooks fire locally. The daemon reads transcripts directly from disk. Your agent does no writing, no summarizing, no token-tax — the bookkeeping is out-of-band.</p>
+      </article>
+
+      <article class="feature-card reveal" style="--i:1">
+        <span class="feature-icon" aria-hidden="true">
+          <!-- Bounded contract: bracketed frame holding three field rows of decreasing length -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5.5 4 L3 4 L3 20 L5.5 20"></path>
+            <path d="M18.5 4 L21 4 L21 20 L18.5 20"></path>
+            <line x1="6.5" y1="8"  x2="17.5" y2="8"></line>
+            <line x1="6.5" y1="12" x2="14"   y2="12" opacity="0.85"></line>
+            <line x1="6.5" y1="16" x2="10.5" y2="16" opacity="0.7"></line>
+          </svg>
+        </span>
+        <h3>Bounded restore</h3>
+        <p>A structured handoff — <span class="inline-code">task</span>, <span class="inline-code">next_action</span>, <span class="inline-code">progress_log</span> — is the contract. Old state stays in a local SQLite ledger, never the prompt.</p>
+      </article>
+
+      <article class="feature-card reveal" style="--i:2">
+        <span class="feature-icon" aria-hidden="true">
+          <!-- Cross-tool: three distinct tool tokens converging into one shared rail -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="4" cy="5" r="1.8" fill="currentColor" stroke="none"></circle>
+            <rect x="2.4" y="10.2" width="3.4" height="3.4" rx="0.6" fill="currentColor" stroke="none"></rect>
+            <path d="M4 17 L5.7 20 L2.3 20 Z" fill="currentColor" stroke="none"></path>
+            <path d="M6 5  C 11 5,  13 12, 18 12"></path>
+            <path d="M6 12 L18 12"></path>
+            <path d="M6 19 C 11 19, 13 12, 18 12"></path>
+            <circle cx="19.5" cy="12" r="1.8" fill="currentColor" stroke="none"></circle>
+          </svg>
+        </span>
+        <h3>Cross-tool by default</h3>
+        <p>Claude Code, Cursor, and Codex converge on the same <span class="inline-code">AGENTS.md</span> rail. Switch tools mid-task. Hit a compaction event. Same handoff, same place.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ HOW IT WORKS ============ -->
+<section id="how" data-screen-label="04 How it works">
+  <div class="container">
+    <div class="hiw-head reveal">
+      <span class="eyebrow accent">How it works</span>
+      <h2>A daemon, a ledger, a handoff.</h2>
+      <p class="lede">No agent plugin. No prompt overhead. Carryover runs as <span class="inline-code">carryoverd</span> on <span class="inline-code">localhost:47823</span>.</p>
+    </div>
+
+    <div class="hiw-list">
+      <div class="hiw-step reveal">
+        <div class="hiw-num">01</div>
+        <div class="hiw-text">
+          <h3>Install the daemon</h3>
+          <p>One command installs the binary and provisions the local ledger at <span class="inline-code">~/.carryover</span>. <span class="inline-code">systemd-user</span> on Linux; <span class="inline-code">launchd</span> on macOS shipping with the Homebrew tap.</p>
+        </div>
+        <div class="hiw-side">
+          <div class="term reveal">
+            <div class="term-chrome">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="title">~ · zsh</span>
+            </div>
+            <div class="term-body">
+              <div class="line" style="--i:0"><span class="prompt">$</span> <span class="cmd">brew install carryover-dev/tap/carryover</span></div>
+              <div class="line" style="--i:1"><span class="prompt">$</span> <span class="cmd">carryoverd install</span></div>
+              <div class="line ok" style="--i:2">✓ daemon registered · localhost:47823</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hiw-step reveal">
+        <div class="hiw-num">02</div>
+        <div class="hiw-text">
+          <h3>Run your AI session as normal</h3>
+          <p>carryoverd watches transcripts in the background. No flags, no wrappers, no changes to how you already work with your agent.</p>
+        </div>
+        <div class="hiw-side">
+          <div class="term reveal">
+            <div class="term-chrome">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="title">carryoverd · live</span>
+            </div>
+            <div class="term-body">
+              <div class="line cmt" style="--i:0"># watching ~/.claude/projects/**/*.jsonl</div>
+              <div class="line" style="--i:1"><span class="ok">·</span> <span class="cmd">turn 12</span> <span class="cmt">captured</span></div>
+              <div class="line" style="--i:2"><span class="ok">·</span> <span class="cmd">turn 13</span> <span class="cmt">captured</span></div>
+              <div class="line" style="--i:3"><span class="ok">↻</span> <span class="cmd">handoff</span> <span class="str">"refactor auth middleware"</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hiw-step reveal">
+        <div class="hiw-num">03</div>
+        <div class="hiw-text">
+          <h3>Context persists across sessions and tools</h3>
+          <p>Open Cursor. Open Codex. Hit compaction. The next session reads the structured handoff from <span class="inline-code">AGENTS.md</span> automatically.</p>
+        </div>
+        <div class="hiw-side">
+          <div class="term reveal">
+            <div class="term-chrome">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="title">AGENTS.md</span>
+            </div>
+            <div class="term-body">
+              <div class="line cmt" style="--i:0">## carryover handoff</div>
+              <div class="line" style="--i:1"><span class="cmd">task:</span> <span class="str">"refactor auth middleware"</span></div>
+              <div class="line" style="--i:2"><span class="cmd">next:</span> <span class="str">"wire session.ts test"</span></div>
+              <div class="line" style="--i:3"><span class="cmd">progress:</span> <span class="str">"3/5 routes migrated"</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ INSTALL ============ -->
+<section id="install" data-screen-label="05 Install">
+  <div class="container">
+    <div class="install-head reveal">
+      <span class="eyebrow accent">Install</span>
+      <h2>One line. Three package managers.</h2>
+      <p class="lede">Carryover ships as a single static binary. No runtime dependency.</p>
+    </div>
+
+    <div class="install-wrap reveal">
+      <div class="tabs" role="tablist" aria-label="Package manager">
+        <button class="tab active" role="tab" aria-selected="true" data-target="brew">brew</button>
+        <button class="tab" role="tab" aria-selected="false" data-target="npm">npm</button>
+        <button class="tab" role="tab" aria-selected="false" data-target="cargo">cargo</button>
+      </div>
+
+      <div class="install-snippet active" data-snippet="brew">
+        <div class="code-block">
+          <div><span class="prompt">$</span><span>brew install carryover-dev/tap/carryover</span></div>
+          <button class="copy-btn" data-copy="brew install carryover-dev/tap/carryover" aria-label="Copy brew command">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="install-snippet" data-snippet="npm">
+        <div class="code-block">
+          <div><span class="prompt">$</span><span>npm install -g carryover</span></div>
+          <button class="copy-btn" data-copy="npm install -g carryover" aria-label="Copy npm command">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="install-snippet" data-snippet="cargo">
+        <div class="code-block">
+          <div><span class="prompt">$</span><span>cargo install carryover</span></div>
+          <button class="copy-btn" data-copy="cargo install carryover" aria-label="Copy cargo command">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <p class="install-foot">Then run <span class="inline-code">carryoverd install</span> for one-time setup.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CTA ============ -->
+<section class="cta" data-screen-label="06 CTA">
+  <div class="container cta-inner reveal">
+    <h2>Stop re-explaining yourself to your agents.</h2>
+    <p class="lede">Capture every session. Hand off cleanly. Switch tools without losing the plot.</p>
+    <div class="cta-ctas">
+      <a href="#install" class="btn btn-primary">Install Carryover</a>
+      <a href="https://github.com/carryover-dev/carryover" target="_blank" rel="noopener" class="btn btn-secondary">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.79 23.4c.6.11.82-.26.82-.58v-2.17c-3.34.73-4.04-1.4-4.04-1.4-.55-1.4-1.34-1.77-1.34-1.77-1.09-.74.08-.72.08-.72 1.2.08 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.3 3.5 1 .1-.78.42-1.3.76-1.6-2.66-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.12-3.16 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.3-1.55 3.3-1.23 3.3-1.23.66 1.64.25 2.86.12 3.16.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.62-5.49 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.82.58A12 12 0 0 0 12 .3"/></svg>
+        Star on GitHub <span id="ghStarCountCta" class="mono" style="opacity:.7"></span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FOOTER ============ -->
+<footer data-screen-label="07 Footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a href="#" class="wordmark footer-mark" aria-label="carryover">
+          <svg class="bracket-mark" viewBox="0 0 56 56" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M4 4 H24 V12 H12 V44 H24 V52 H4 Z" fill="currentColor"></path>
+            <path d="M52 4 H32 V12 H44 V44 H32 V52 H52 Z" fill="currentColor"></path>
+            <rect x="18" y="25" width="20" height="6" fill="#F4C525"></rect>
+          </svg>
+          <span class="wordmark-text">CARRY<span class="wordmark-slash">/</span>OVER</span>
+        </a>
+        <p>A local daemon for AI agent context. Open source. Apache 2.0.</p>
+      </div>
+      <div class="footer-col">
+        <div class="footer-col-title">Product</div>
+        <ul>
+          <li><a href="https://github.com/carryover-dev/carryover/blob/main/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture</a></li>
+          <li><a href="https://github.com/carryover-dev/carryover/blob/main/ROADMAP.md" target="_blank" rel="noopener">Roadmap</a></li>
+          <li><a href="https://github.com/carryover-dev/carryover/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <div class="footer-col-title">Resources</div>
+        <ul>
+          <li><a href="https://github.com/carryover-dev/carryover" target="_blank" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/carryover-dev/carryover/discussions" target="_blank" rel="noopener">Discussions</a></li>
+          <li><a href="https://github.com/carryover-dev/carryover/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <div class="footer-col-title">Project</div>
+        <ul>
+          <li><a href="https://github.com/carryover-dev/carryover/blob/main/VISION.md" target="_blank" rel="noopener">Vision</a></li>
+          <li><a href="https://github.com/carryover-dev/carryover/blob/main/GOVERNANCE.md" target="_blank" rel="noopener">Governance</a></li>
+          <li><a href="https://github.com/carryover-dev/carryover/blob/main/LICENSE" target="_blank" rel="noopener">License</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-meta">
+      <span class="mono">© 2026 carryover-dev · Apache 2.0</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // Nav scroll border + scroll progress bar (scroll tracking + lerp for smoothness)
+  const nav = document.getElementById('nav');
+  const progressBar = document.getElementById('scrollProgress');
+  let targetProgress = 0;
+  let currentProgress = 0;
+  let rafQueued = false;
+
+  const computeProgress = () => {
+    const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    targetProgress = Math.min(1, Math.max(0, window.scrollY / max));
+    if (window.scrollY > 4) nav.classList.add('scrolled');
+    else nav.classList.remove('scrolled');
+    if (!rafQueued) { rafQueued = true; requestAnimationFrame(tickProgress); }
+  };
+
+  function tickProgress() {
+    // lerp toward target for buttery-smooth scroll bar even on jumpy wheels
+    currentProgress += (targetProgress - currentProgress) * 0.18;
+    progressBar.style.transform = `scaleX(${currentProgress})`;
+    if (Math.abs(targetProgress - currentProgress) > 0.001) {
+      requestAnimationFrame(tickProgress);
+    } else {
+      currentProgress = targetProgress;
+      progressBar.style.transform = `scaleX(${currentProgress})`;
+      rafQueued = false;
+    }
+  }
+
+  window.addEventListener('scroll', computeProgress, { passive: true });
+  window.addEventListener('resize', computeProgress, { passive: true });
+  computeProgress();
+
+  // Reveal on scroll — content is visible by default; we ONLY opt into the hidden
+  // initial state if the tab is visible and JS can guarantee the animation will play.
+  const reveals = document.querySelectorAll('.reveal');
+  const showAll = () => reveals.forEach((el) => el.classList.add('in'));
+  const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if ('IntersectionObserver' in window && !document.hidden && !prefersReduced) {
+    document.documentElement.classList.add('reveal-on');
+
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (e.isIntersecting) {
+          e.target.classList.add('in');
+          io.unobserve(e.target);
+        }
+      });
+    }, { threshold: 0.01, rootMargin: '0px 0px -2% 0px' });
+    reveals.forEach((el) => io.observe(el));
+
+    requestAnimationFrame(() => {
+      reveals.forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.top < window.innerHeight && r.bottom > 0) {
+          el.classList.add('in');
+          io.unobserve(el);
+        }
+      });
+    });
+
+    // If the page becomes hidden mid-animation, drop the opt-in so content stays visible.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        document.documentElement.classList.remove('reveal-on');
+        showAll();
+      }
+    });
+
+    // Belt-and-suspenders: 1.2s after load, force everything visible.
+    setTimeout(showAll, 1200);
+  }
+
+  // Install tabs
+  document.querySelectorAll('.tabs .tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.getAttribute('data-target');
+      btn.parentElement.querySelectorAll('.tab').forEach((t) => {
+        const active = t === btn;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      document.querySelectorAll('.install-snippet').forEach((s) => {
+        s.classList.toggle('active', s.getAttribute('data-snippet') === target);
+      });
+    });
+  });
+
+  // Copy buttons
+  const CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+  document.querySelectorAll('.copy-btn').forEach((btn) => {
+    const original = btn.innerHTML;
+    btn.addEventListener('click', async () => {
+      const text = btn.getAttribute('data-copy') || '';
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        document.body.removeChild(ta);
+      }
+      btn.classList.add('copied');
+      btn.innerHTML = CHECK_SVG;
+      setTimeout(() => {
+        btn.classList.remove('copied');
+        btn.innerHTML = original;
+      }, 1400);
+    });
+  });
+
+  // ---------- Live GitHub star count ----------
+  // Fetches public repo stats from the unauthenticated GitHub API. Cached in
+  // sessionStorage for 30 minutes so we don't burn rate limit on repeat views.
+  (function () {
+    const REPO = 'carryover-dev/carryover';
+    const CACHE_KEY = 'gh:stars:' + REPO;
+    const TTL_MS = 30 * 60 * 1000;
+    const navEl = document.getElementById('ghStarCount');
+    const ctaEl = document.getElementById('ghStarCountCta');
+
+    function format(n) {
+      if (n == null) return null;
+      if (n >= 10000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+      if (n >= 1000)  return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+      return String(n);
+    }
+
+    function render(count) {
+      const display = format(count);
+      if (display == null) return;
+      if (navEl) navEl.textContent = display;
+      if (ctaEl) ctaEl.textContent = '· ' + display;
+    }
+
+    // Try cache first
+    try {
+      const raw = sessionStorage.getItem(CACHE_KEY);
+      if (raw) {
+        const { count, at } = JSON.parse(raw);
+        if (Date.now() - at < TTL_MS && Number.isFinite(count)) {
+          render(count);
+          return;
+        }
+      }
+    } catch (_) {}
+
+    fetch('https://api.github.com/repos/' + REPO, {
+      headers: { 'Accept': 'application/vnd.github+json' }
+    })
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => {
+        if (!data || typeof data.stargazers_count !== 'number') return;
+        const count = data.stargazers_count;
+        render(count);
+        try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ count, at: Date.now() })); } catch (_) {}
+      })
+      .catch(() => { /* leave fallback dash in place */ });
+  })();
+</script>
+
+</body>
+</html>
